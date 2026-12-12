@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jam Junction Run</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: one screen, no page scroll. Header (brand, HUD), then three columns: situations (left, hidden in
+   "Bigger view"), the trip window with controls under it (centre, the largest), and tabs for how it works /
+   result / badges (right). The trip window's frame turns green for good moves and red for wrong crossings.
+   Below 900px wide the columns stack and the page scrolls. Palette: Jam 60-30-10 system. */
+:root {
+  --bg: #F4F9FC;
+  --surface: #FFFFFF;
+  --ink: #212427;
+  --muted: #5E666E;
+  --line: #DCE6EE;
+  --track: #EBF3F8;
+  --primary: #16A3FB;
+  --primary-soft: #E3F3FE;
+  --primary-ink: #0B5E92;
+  --green: #3ED175;
+  --green-soft: #E2F7EA;
+  --green-ink: #17693A;
+  --amber: #FFC738;
+  --amber-soft: #FFF5D6;
+  --amber-ink: #7A5600;
+  --coral: #D95338;
+  --coral-soft: #FBE9E5;
+  --missed: #C9D0D6;
+  --raised: #2E3236;
+  --on-dark: #C9D0D6;
+  --on-dark-muted: #9AA3AD;
+  --asphalt: #2A2E33;
+  --pave: #E4ECF1;
+  --block: #D5E0E8;
+  --roof: #CBD8E1;
+  --paint: #F7F7F2;
+  --font: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+svg text { font-family: var(--font); }
+
+.app { height: 100vh; height: 100dvh; max-width: 1760px; margin: 0 auto; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px)); }
+
+/* Header: just the name and the score bar */
+.top { display: flex; gap: 16px; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.mark { width: 42px; height: 42px; border-radius: 13px; background: var(--ink); display: grid; place-items: center; flex: none; }
+.brand h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; white-space: nowrap; }
+.brand p { margin: 1px 0 0; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.steps { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
+.steps li { display: flex; align-items: center; gap: 10px; background: var(--bg); border-radius: 14px; padding: 7px 10px 7px 7px; }
+.steps .n { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+.steps b { display: block; font-size: 13px; line-height: 1.2; }
+.steps small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.25; }
+.stats { display: flex; gap: 6px; }
+#stBadges { cursor: pointer; }
+.stat { background: var(--surface); border-radius: 14px; padding: 6px 12px 6px 6px; display: flex; align-items: center; gap: 8px; }
+.stat .ic { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+.stat b { display: block; font-size: 17px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 11px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.stat.bump b { animation: bump .5s ease; }
+@keyframes bump { 40% { transform: scale(1.25); } }
+
+/* Columns */
+.main { display: grid; grid-template-columns: 236px minmax(0, 1fr) 300px; gap: 14px; min-height: 0; }
+.focus .main { grid-template-columns: minmax(0, 1fr) 300px; }
+.focus .leftcol { display: none; }
+.col { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+.panel { background: var(--surface); border-radius: 22px; padding: 12px; min-height: 0; }
+.panel h2 { font-size: 15.5px; margin: 0 2px 2px; font-weight: 800; }
+.panel .sub { color: var(--muted); font-size: 12px; margin: 0 2px 8px; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); border-radius: 16px; padding: 4px; gap: 4px; flex: none; }
+.tabs button { padding: 8px; border-radius: 12px; font-weight: 800; font-size: 13.5px; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); }
+.label { font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+
+/* Left: situations */
+.listpanel { flex: 1; display: flex; flex-direction: column; }
+.listhead { display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px 6px; }
+.listhead span { font-size: 12px; color: var(--muted); }
+.progress { height: 6px; background: var(--track); border-radius: 99px; overflow: hidden; margin: 0 2px 8px; flex: none; }
+.progress i { display: block; height: 100%; background: var(--ink); border-radius: 99px; transition: width .6s ease; }
+.scroll { overflow-y: auto; min-height: 0; flex: 1; margin: 0 -4px; padding: 0 4px; scrollbar-width: thin; }
+.scns { display: flex; flex-direction: column; gap: 4px; }
+.scn { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; align-items: center; text-align: left; padding: 5px 8px 5px 5px; border-radius: 13px; background: var(--bg); border: 2px solid transparent; transition: border-color .15s; width: 100%; }
+.scn:hover { border-color: var(--line); }
+.scn[aria-pressed="true"] { border-color: var(--primary); background: var(--surface); }
+.scn .mi { width: 32px; height: 32px; border-radius: 10px; background: var(--surface); display: grid; place-items: center; }
+.scn[aria-pressed="true"] .mi { background: var(--primary-soft); }
+.scn b { display: block; font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scn small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st { font-size: 10.5px; font-weight: 800; border-radius: 999px; padding: 2px 7px; white-space: nowrap; }
+.st-new { background: var(--track); color: var(--muted); }
+.st-badge { background: var(--green-soft); color: var(--green-ink); }
+.st-lesson { background: var(--ink); color: var(--surface); }
+.routes { display: grid; gap: 6px; }
+.route { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; align-items: center; text-align: left; padding: 8px; border-radius: 14px; background: var(--bg); border: 2px solid transparent; width: 100%; }
+.route[aria-pressed="true"] { border-color: var(--primary); background: var(--surface); }
+.route .mi { width: 36px; height: 36px; border-radius: 11px; background: var(--surface); display: grid; place-items: center; }
+.route b { font-size: 13.5px; display: block; line-height: 1.25; }
+.route small { color: var(--muted); font-size: 11.5px; display: block; line-height: 1.3; }
+.turnstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.turnstats div { background: var(--bg); border-radius: 12px; padding: 6px; text-align: center; }
+.turnstats b { display: block; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.turnstats span { font-size: 11px; color: var(--muted); }
+.badgepanel { flex: none; }
+.badges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.badge { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px 5px; border-radius: 12px; background: var(--bg); font-size: 10.5px; font-weight: 700; line-height: 1.15; color: var(--muted); text-align: center; }
+.badge .medal { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--track); }
+.badge.on { color: var(--ink); background: var(--surface); outline: 2px solid var(--green); }
+.badge.on .medal { background: var(--ink); }
+.badge.pop { animation: pop .7s ease; }
+@keyframes pop { 30% { transform: scale(1.12); } }
+
+/* Centre: stage */
+/* The trip window: its frame turns green for good moves and red for wrong crossings */
+.stagecard { background: var(--ink); border-radius: 26px; padding: 7px; display: flex; flex-direction: column; min-height: 0; flex: 1; transition: background .35s, box-shadow .35s; }
+.stagecard.good { background: var(--green); box-shadow: 0 0 0 4px var(--green-soft), 0 10px 40px rgba(62, 209, 117, .35); }
+.stagecard.bad { background: var(--coral); box-shadow: 0 0 0 4px var(--coral-soft), 0 10px 40px rgba(217, 83, 56, .35); }
+.stage { position: relative; flex: 1; min-height: 0; border-radius: 20px; overflow: hidden; background: var(--pave); }
+.flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; border-radius: 20px; }
+.flash.good { box-shadow: inset 0 0 0 6px var(--green), inset 0 0 90px 20px rgba(62, 209, 117, .55); background: rgba(62, 209, 117, .12); }
+.flash.bad { box-shadow: inset 0 0 0 6px var(--coral), inset 0 0 90px 20px rgba(217, 83, 56, .55); background: rgba(217, 83, 56, .12); }
+.flash.go { animation: flash 1.6s ease-out; }
+@keyframes flash { 0% { opacity: 0; } 12% { opacity: 1; } 30% { opacity: .55; } 45% { opacity: 1; } 100% { opacity: 0; } }
+.banner { position: absolute; top: 14px; left: 50%; transform: translate(-50%, -140%); display: flex; align-items: center; gap: 10px; padding: 9px 18px 9px 9px; border-radius: 999px; font-weight: 800; font-size: 16px; white-space: nowrap; max-width: calc(100% - 24px); transition: transform .4s cubic-bezier(.2,1.4,.4,1); pointer-events: none; z-index: 2; }
+.banner.show { transform: translate(-50%, 0); }
+.banner.good { background: var(--green); color: var(--ink); }
+.banner.bad { background: var(--coral); color: #fff; }
+.banner i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 15px; background: rgba(255,255,255,.35); flex: none; }
+.stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.chip { position: absolute; background: var(--surface); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 700; display: flex; gap: 7px; align-items: center; box-shadow: 0 1px 0 rgba(33,36,39,.06); }
+.pocket { top: 10px; right: 10px; }
+.legend { top: 10px; left: 10px; gap: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.caption { position: absolute; left: 10px; bottom: 10px; right: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+.clock { background: var(--ink); color: var(--on-dark); font-family: var(--mono); font-size: 12px; border-radius: 999px; padding: 5px 10px; font-variant-numeric: tabular-nums; }
+.captext { background: var(--surface); color: var(--ink); font-weight: 700; font-size: 13.5px; border-radius: 999px; padding: 6px 14px; max-width: 100%; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 2px; flex: none; }
+.btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 16px; padding: 11px 20px; font-weight: 800; font-size: 15px; background: var(--primary); color: var(--ink); transition: transform .1s, opacity .2s; }
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn.ghost { background: var(--surface); color: var(--ink); }
+.seg { display: inline-flex; background: var(--surface); border-radius: 13px; padding: 3px; }
+.seg button { color: var(--muted); font-weight: 700; font-size: 12.5px; padding: 7px 11px; border-radius: 10px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.hint { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+.kbd { font-family: var(--mono); font-size: 11px; background: var(--surface); color: var(--ink); border-radius: 6px; padding: 1px 6px; }
+
+/* Right: explainer and result */
+.rightpanel { flex: 1; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.rightpanel .tabs { margin: 10px 10px 0; background: var(--bg); grid-template-columns: repeat(3, 1fr); }
+.rightpanel .tabs button { font-size: 12.5px; padding: 8px 4px; }
+.fine { color: var(--muted); font-size: 11px; margin: 12px 0 0; }
+.rbody { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 14px; scrollbar-width: thin; }
+.ptiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.ptiles div { background: var(--bg); border-radius: 13px; padding: 7px 10px; }
+.ptiles b { display: block; font-size: 18px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ptiles span { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.25; }
+.ptiles .g b { color: var(--green-ink); }
+.ladder { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); position: relative; }
+.ladder::before { content: ""; position: absolute; left: 10%; right: 10%; top: 9px; height: 3px; background: var(--track); border-radius: 3px; }
+.ladder li { position: relative; text-align: center; font-size: 9.5px; letter-spacing: -0.01em; font-weight: 700; color: var(--muted); line-height: 1.2; }
+.ladder li i { display: block; width: 20px; height: 20px; border-radius: 50%; margin: 0 auto 4px; background: var(--surface); border: 3px solid var(--track); }
+.ladder li.key { color: var(--ink); }
+.ladder li.key i { border-color: var(--green); background: var(--green); }
+.small { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
+.checks { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+.checks span { font-size: 11.5px; font-weight: 700; background: var(--bg); border-radius: 999px; padding: 4px 9px; }
+.safety { display: flex; gap: 10px; align-items: center; background: var(--ink); color: var(--surface); border-radius: 16px; padding: 10px 12px; font-size: 12.5px; }
+.safety b { display: block; font-size: 13.5px; }
+.safety span { color: var(--on-dark); }
+.empty { color: var(--muted); display: flex; gap: 12px; align-items: center; padding: 6px 0; }
+.outcome { display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 4px 10px; }
+.o-perfect { background: var(--green-soft); color: var(--green-ink); }
+.o-missed, .o-none { background: var(--track); color: var(--muted); }
+.o-strong { background: var(--primary-soft); color: var(--primary-ink); }
+.rhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin: 6px 0 10px; }
+.rtitle { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; margin: 0; text-wrap: balance; }
+.score { text-align: right; flex: none; }
+.score b { display: block; font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.score span { font-size: 11.5px; color: var(--muted); }
+.pend { display: inline-flex; align-items: center; background: var(--amber-soft); color: var(--amber-ink); font-weight: 700; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.list li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; line-height: 1.3; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
+.list li.in { opacity: 1; transform: none; }
+.dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 12px; }
+.d-ok { background: var(--green); color: var(--ink); }
+.d-no { background: var(--missed); color: var(--ink); }
+.d-na { background: var(--track); color: var(--muted); }
+.d-warn { background: var(--amber); color: var(--ink); }
+.pts { font-family: var(--mono); font-weight: 700; font-variant-numeric: tabular-nums; }
+.calc { font-family: var(--mono); font-size: 11px; color: var(--muted); margin: 8px 0 12px; background: var(--bg); border-radius: 10px; padding: 6px 9px; overflow-wrap: anywhere; }
+.layers small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.meter { margin: 10px 0 0; }
+.meter .bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 5px; }
+.meter .bars i { height: 8px; border-radius: 99px; background: var(--track); transition: background .4s; }
+.meter .bars i.on { background: var(--primary); }
+.meter .scale { display: grid; grid-template-columns: repeat(3, 1fr); font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+.notes { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.notes li { background: var(--bg); border-radius: 12px; padding: 7px 10px; font-size: 12.5px; line-height: 1.35; }
+.notes li.warn { background: var(--coral-soft); color: #7A2717; font-weight: 700; }
+.lesson { background: var(--ink); color: var(--surface); border-radius: 16px; padding: 10px 12px; margin: 0 0 12px; display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; }
+.lesson b { display: block; font-size: 13.5px; }
+.lesson span { color: var(--on-dark); }
+
+.toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 160%); background: var(--ink); color: var(--surface); border-radius: 22px; padding: 12px 18px 12px 12px; display: flex; gap: 12px; align-items: center; transition: transform .45s cubic-bezier(.2,1.4,.4,1); z-index: 20; max-width: calc(100% - 32px); }
+.toast.show { transform: translate(-50%, 0); }
+.toast .medal { width: 42px; height: 42px; border-radius: 50%; background: var(--amber); display: grid; place-items: center; flex: none; }
+.toast small { display: block; color: var(--on-dark); font-size: 12.5px; }
+
+/* Tighter widths and short windows */
+@media (max-width: 1180px) { .main { grid-template-columns: 212px minmax(0, 1fr) 280px; } .st-new { display: none; } .stat span { font-size: 10.5px; } .brand p { display: none; } }
+@media (max-height: 760px) { .app { gap: 8px; padding-top: 8px; } .scn small { display: none; } .scn { padding-block: 3px; } .btn { padding: 9px 16px; } }
+/* Phones and small tablets: stack and scroll (one screen cannot hold all three columns) */
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  .app { height: auto; grid-template-rows: auto auto auto; }
+  .top { grid-template-columns: 1fr; }
+  .stats { flex-wrap: wrap; }
+  .main, .focus .main { grid-template-columns: minmax(0, 1fr); }
+  .focus .leftcol { display: flex; }
+  #bigBtn { display: none; }
+  .centre { order: -1; }
+  .stagecard { flex: none; }
+  .stage { flex: none; aspect-ratio: 4 / 3; }
+  .scroll, .rbody { overflow: visible; }
+  .hint { display: none; }
+  .banner { font-size: 13.5px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 26 26"><g fill="#F4F9FC"><rect x="3" y="4" width="20" height="3.5" rx="1.5"/><rect x="3" y="11.25" width="20" height="3.5" rx="1.5"/><rect x="3" y="18.5" width="20" height="3.5" rx="1.5"/></g></svg></div>
+      <div>
+        <h1>Jam · Junction Run</h1>
+        <p>Safe crossing in Mumbai, rewarded. Interactive demo.</p>
+      </div>
+    </div>
+    <div class="stats" aria-live="polite">
+      <div class="stat" id="stPoints"><div class="ic" style="background:var(--primary-soft)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#212427" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg></div><div><b id="hPoints">0</b><span>points</span></div></div>
+      <div class="stat" id="stStreak"><div class="ic" style="background:var(--amber-soft)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#212427" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c4 0 7-2.7 7-6.6 0-4.2-3.6-6.4-4.6-10.4-1.8 1.6-2.4 3.8-2.2 5.6C10.8 8.3 9.6 7.2 9 5.6 6.6 8 5 10.9 5 14.4 5 18.3 8 21 12 21z"/></svg></div><div><b id="hStreak">0</b><span>clean in a row</span></div></div>
+      <div class="stat" id="stRate"><div class="ic" style="background:var(--green-soft)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#212427" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></div><div><b id="hRate">–</b><span>safe rate</span></div></div>
+      <div class="stat" id="stBadges"><div class="ic" style="background:var(--track)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#212427" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M8.5 13l-1.5 8 5-2.5 5 2.5-1.5-8"/></svg></div><div><b id="hBadges">0/6</b><span>badges</span></div></div>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- LEFT -->
+    <aside class="col leftcol">
+      <div class="tabs" role="tablist" aria-label="Mode">
+        <button role="tab" id="tabWatch" aria-selected="true">Watch</button>
+        <button role="tab" id="tabTurn" aria-selected="false">Your turn</button>
+      </div>
+      <div class="panel listpanel" id="panelWatch">
+        <div class="listhead"><h2>8 situations</h2><span id="exploredText">0 of 8 explored</span></div>
+        <div class="progress"><i id="exploredBar" style="width:0%"></i></div>
+        <div class="scroll"><div class="scns" id="scns"></div></div>
+      </div>
+      <div class="panel listpanel" id="panelTurn" hidden>
+        <h2>You are the walker</h2>
+        <p class="sub">Pick where to cross. At the zebra, wait at the kerb and press <b>Cross now</b> (or Space) when it's right. In the real app you never touch the phone.</p>
+        <div class="scroll">
+          <div class="routes" id="routes"></div>
+          <div class="turnstats"><div><b id="tTurns">0</b><span>turns</span></div><div><b id="tGreen">0</b><span>on green</span></div><div><b id="tBest">0 s</b><span>best wait</span></div></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTRE -->
+    <main class="col centre">
+      <div class="stagecard" id="stagecard">
+        <div class="stage" id="stage">
+          <svg id="junction" viewBox="56 50 552 330" role="img" aria-label="Sample Mumbai junction with a zebra crossing, signals, a foot overbridge, live traffic and pedestrians">
+            <defs>
+              <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16A3FB" stop-opacity=".55"/><stop offset="1" stop-color="#16A3FB" stop-opacity="0"/></linearGradient>
+              <pattern id="tiles" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#E4ECF1"/><path d="M14 0H0V14" fill="none" stroke="#D8E2E9" stroke-width="1"/></pattern>
+              <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="10" fill="#FFC738" opacity=".16"/></pattern>
+            </defs>
+            <!-- ground, drawn well past the frame so wide screens show more city -->
+            <rect x="-700" y="-500" width="2040" height="1400" fill="url(#tiles)"/>
+            <g fill="var(--block)">
+              <rect x="-700" y="-500" width="840" height="636" rx="16"/>
+              <rect x="382" y="-500" width="958" height="564" rx="16"/>
+              <rect x="-700" y="284" width="830" height="616" rx="16"/>
+              <rect x="470" y="330" width="870" height="570" rx="16"/>
+            </g>
+            <g fill="var(--roof)" stroke="#BCCAD5" stroke-width="1.5">
+              <rect x="-150" y="-60" width="120" height="96" rx="6"/><rect x="-10" y="-60" width="134" height="80" rx="6"/><rect x="-150" y="50" width="98" height="72" rx="6"/><rect x="-38" y="34" width="162" height="88" rx="6"/>
+              <rect x="398" y="-60" width="110" height="110" rx="6"/><rect x="522" y="-60" width="98" height="110" rx="6"/><rect x="634" y="-60" width="130" height="110" rx="6"/>
+              <rect x="-150" y="300" width="130" height="110" rx="6"/><rect x="-6" y="300" width="122" height="66" rx="6"/><rect x="-6" y="380" width="122" height="80" rx="6"/>
+              <rect x="486" y="346" width="120" height="100" rx="6"/><rect x="620" y="346" width="140" height="100" rx="6"/>
+            </g>
+            <g fill="#AEBDC9"><circle cx="20" cy="-20" r="7"/><circle cx="96" cy="70" r="7"/><circle cx="74" cy="70" r="5"/><circle cx="450" cy="10" r="7"/><circle cx="560" cy="20" r="6"/><circle cx="40" cy="330" r="7"/><circle cx="540" cy="390" r="7"/><circle cx="690" cy="400" r="6"/></g>
+            <g><circle cx="196" cy="34" r="13" fill="#C3D6CB"/><circle cx="194" cy="32" r="7" fill="#B2C9BB"/><circle cx="230" cy="58" r="10" fill="#C3D6CB"/><circle cx="600" cy="120" r="12" fill="#C3D6CB"/><circle cx="598" cy="118" r="6" fill="#B2C9BB"/><circle cx="660" cy="300" r="11" fill="#C3D6CB"/><circle cx="214" cy="356" r="12" fill="#C3D6CB"/><circle cx="212" cy="354" r="6" fill="#B2C9BB"/><circle cx="-40" cy="150" r="10" fill="#C3D6CB"/></g>
+
+            <!-- roads -->
+            <rect x="-700" y="160" width="2040" height="100" fill="var(--asphalt)"/>
+            <rect x="260" y="-500" width="100" height="1400" fill="var(--asphalt)"/>
+            <g stroke="#9AA3AD" stroke-width="3">
+              <line x1="-700" y1="160" x2="260" y2="160"/><line x1="360" y1="160" x2="1340" y2="160"/><line x1="-700" y1="260" x2="260" y2="260"/><line x1="360" y1="260" x2="1340" y2="260"/>
+              <line x1="260" y1="-500" x2="260" y2="160"/><line x1="360" y1="-500" x2="360" y2="160"/><line x1="260" y1="260" x2="260" y2="900"/><line x1="360" y1="260" x2="360" y2="900"/>
+            </g>
+            <rect x="260" y="160" width="100" height="100" fill="url(#hatch)"/>
+            <g stroke="var(--paint)" stroke-width="2" stroke-dasharray="14 12" opacity=".45">
+              <line x1="-700" y1="210" x2="198" y2="210"/><line x1="240" y1="210" x2="258" y2="210"/><line x1="362" y1="210" x2="1340" y2="210"/>
+              <line x1="310" y1="-500" x2="310" y2="154"/><line x1="310" y1="266" x2="310" y2="900"/>
+            </g>
+            <g fill="var(--paint)" opacity=".5">
+              <path d="M96 182h18v-4l9 7-9 7v-4H96z"/><path d="M520 238h-18v4l-9-7 9-7v4h18z"/>
+              <path d="M332 92v18h-4l7 9 7-9h-4V92z" transform="translate(0 0)"/><path d="M288 330v-18h4l-7-9-7 9h4v18z"/>
+            </g>
+            <!-- stop lines: Mumbai drives on the left -->
+            <g stroke="var(--paint)" stroke-width="4">
+              <line x1="196" y1="162" x2="196" y2="208"/><line x1="364" y1="212" x2="364" y2="258"/>
+              <line x1="312" y1="156" x2="358" y2="156"/><line x1="262" y1="264" x2="308" y2="264"/>
+            </g>
+            <text x="150" y="202" font-family="JetBrains Mono, monospace" font-size="8.5" fill="var(--paint)" opacity=".7">STOP</text>
+            <rect id="zebraGlow" x="201" y="160" width="38" height="100" rx="3" fill="#3ED175" opacity="0"/>
+            <g fill="var(--paint)">
+              <rect x="205" y="164" width="30" height="7" rx="1"/><rect x="205" y="177" width="30" height="7" rx="1"/><rect x="205" y="190" width="30" height="7" rx="1"/>
+              <rect x="205" y="203" width="30" height="7" rx="1"/><rect x="205" y="216" width="30" height="7" rx="1"/><rect x="205" y="229" width="30" height="7" rx="1"/>
+              <rect x="205" y="242" width="30" height="7" rx="1"/><rect x="205" y="253" width="30" height="5" rx="1"/>
+            </g>
+            <g id="hotspot" visibility="hidden">
+              <circle cx="540" cy="210" r="36" fill="#FFC738" fill-opacity=".12" stroke="var(--amber)" stroke-width="3" stroke-dasharray="7 6"/>
+            </g>
+
+            <g id="crowd"></g>
+            <polyline id="trail" fill="none" stroke="var(--primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 6" opacity=".9" points=""/>
+            <g id="traffic"></g>
+            <g id="car" visibility="hidden"></g>
+            <g id="rider" visibility="hidden"></g>
+            <g id="walker2" visibility="hidden"><g class="rot"></g></g>
+
+            <g id="fob">
+              <rect x="418" y="128" width="30" height="164" rx="4" fill="#000" opacity=".16" transform="translate(4 6)"/>
+              <rect x="418" y="128" width="30" height="164" rx="4" fill="#B9C4CD"/>
+              <rect x="421" y="146" width="24" height="128" rx="2" fill="#C9D3DB"/>
+              <rect x="412" y="116" width="42" height="16" rx="3" fill="#A6B3BD"/><rect x="412" y="288" width="42" height="16" rx="3" fill="#A6B3BD"/>
+              <g stroke="#F4F9FC" stroke-width="1.5" opacity=".8"><line x1="418" y1="136" x2="448" y2="136"/><line x1="418" y1="141" x2="448" y2="141"/><line x1="418" y1="279" x2="448" y2="279"/><line x1="418" y1="284" x2="448" y2="284"/></g>
+              <g stroke="#9AA3AD" stroke-width="1.2"><line x1="418" y1="146" x2="418" y2="274"/><line x1="448" y1="146" x2="448" y2="274"/></g>
+            </g>
+
+            <g id="pedSignal">
+              <rect x="160" y="324" width="4" height="22" fill="#5E666E"/>
+              <rect x="150" y="272" width="24" height="54" rx="7" fill="var(--ink)"/>
+              <circle cx="162" cy="286" r="9" fill="#15181B"/><circle cx="162" cy="311" r="9" fill="#15181B"/>
+              <g id="pedR" transform="translate(162 286)" fill="#4A2520"><circle cx="0" cy="-4.6" r="1.8"/><path d="M-2.4 -2.4h4.8v5.2h-1.1v4.6h-1v-4.6h-0.4v4.6h-1v-4.6h-1.3z"/></g>
+              <g id="pedG" transform="translate(162 311)" fill="#1A3A27"><circle cx="0.8" cy="-5" r="1.8"/><path d="M-0.8 -2.8h2.6l0.5 3.4 2 2-0.8 0.8-2.2-1.6 0.9 4.8-1.2 0.2-1.1-4.2-1.5 4.2-1.2-0.4 1.5-5z"/></g>
+              <rect x="178" y="288" width="30" height="22" rx="6" fill="var(--ink)"/>
+              <text id="pedCount" x="193" y="304" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="var(--amber)"></text>
+              <rect x="136" y="350" width="104" height="18" rx="9" fill="var(--surface)"/><text x="188" y="363" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--ink)">Pedestrian signal</text>
+            </g>
+            <g id="vehSignal">
+              <rect x="177" y="150" width="4" height="10" fill="#5E666E"/>
+              <rect x="167" y="94" width="24" height="58" rx="7" fill="var(--ink)"/>
+              <circle id="vehR" cx="179" cy="107" r="6.5" fill="#4A2520"/>
+              <circle id="vehA" cx="179" cy="123" r="6.5" fill="#4A3B12"/>
+              <circle id="vehG" cx="179" cy="139" r="6.5" fill="#1A3A27"/>
+              <rect x="76" y="114" width="86" height="18" rx="9" fill="var(--surface)"/><text x="119" y="127" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--ink)">Vehicle signal</text>
+            </g>
+            <g id="noSignal" visibility="hidden"><rect x="70" y="114" width="128" height="18" rx="9" fill="var(--surface)"/><text x="134" y="127" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--ink)">Zebra with no signal</text></g>
+            <g><rect x="460" y="124" width="104" height="20" rx="10" fill="var(--surface)"/><text x="512" y="138" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">Foot overbridge</text></g>
+            <g id="hotspotLabel" visibility="hidden"><rect x="480" y="252" width="122" height="20" rx="10" fill="var(--amber)"/><text x="541" y="266" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--ink)">Missing crossing here</text></g>
+            <g id="climb" visibility="hidden"><rect x="460" y="150" width="98" height="20" rx="10" fill="var(--ink)"/><text x="509" y="164" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--on-dark)">height +5.2 m</text></g>
+
+            <!-- the citizen: detailed pointer -->
+            <g id="walker" visibility="hidden">
+              <circle id="wPulse" r="12" fill="none" stroke="#16A3FB" stroke-width="2"/>
+              <circle r="15" fill="#16A3FB" opacity=".16"/>
+              <g id="wRot"><path d="M0 6L-14 42Q0 50 14 42Z" fill="url(#beam)"/><g class="rot" transform="scale(1.35)"></g></g>
+            </g>
+            <g id="youTag" visibility="hidden">
+              <path d="M-5 -22.5L0 -15.5L5 -22.5Z" fill="#212427"/>
+              <rect id="tagBox" x="-50" y="-45" width="100" height="23" rx="11.5" fill="#212427"/>
+              <rect id="tagChip" x="-47" y="-42" width="30" height="17" rx="8.5" fill="#16A3FB"/>
+              <text id="tagYou" x="-32" y="-30" text-anchor="middle" font-size="9.5" font-weight="800" fill="#212427" letter-spacing=".04em">YOU</text>
+              <circle id="tagDot" cx="-10" cy="-33.5" r="3.2" fill="#9AA3AD"/>
+              <text id="tagText" x="-3" y="-29.6" font-size="10.5" font-weight="700" fill="#F4F9FC">Ready</text>
+            </g>
+            <g id="floaters"></g>
+          </svg>
+          <canvas id="confetti" aria-hidden="true"></canvas>
+          <div class="flash" id="flash" aria-hidden="true"></div>
+          <div class="banner" id="banner" role="status"><i id="bannerIcon"></i><span id="bannerText"></span></div>
+          <div class="chip pocket"><svg width="11" height="15" viewBox="0 0 12 16" aria-hidden="true"><rect x="1" y="1" width="10" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Phone stays in the pocket</div>
+          <div class="caption" aria-live="polite"><span class="clock" id="clock">09:14:00</span><span class="captext" id="captionText">Pick a situation, then press Play.</span></div>
+        </div>
+      </div>
+      <div class="controls" id="controls"></div>
+    </main>
+
+    <!-- RIGHT -->
+    <aside class="col">
+      <div class="panel rightpanel">
+        <div class="tabs" role="tablist" aria-label="Details">
+          <button role="tab" id="tabHow" aria-selected="true">How it works</button>
+          <button role="tab" id="tabResult" aria-selected="false">Result</button>
+          <button role="tab" id="tabBadges" aria-selected="false">Badges</button>
+        </div>
+        <div class="rbody" id="howBody">
+          <ol class="steps" aria-label="How Jam works">
+            <li><span class="n" style="background:var(--green-soft)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#212427" stroke-width="2.4" stroke-linecap="round"><path d="M5 4v16M10 4v16M15 4v16M20 4v16"/></svg></span><span><b>Follow the rule</b><small>Cross at the zebra, on the green</small></span></li>
+            <li><span class="n" style="background:var(--primary-soft)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#212427" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17h2"/></svg></span><span><b>Phone stays in your pocket</b><small>Jam checks it automatically</small></span></li>
+            <li><span class="n" style="background:var(--amber-soft)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#212427" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg></span><span><b>Earn points and status</b><small>Unlock civic benefits, never cash</small></span></li>
+          </ol>
+          <p class="label">Points</p>
+          <div class="ptiles">
+            <div class="g"><b>+5</b><span>each rule followed</span></div>
+            <div class="g"><b>+10</b><span>clean-trip bonus</span></div>
+            <div><b>×0.5–1</b><span>how sure Jam is</span></div>
+            <div><b>×1.25</b><span>two-wheelers</span></div>
+            <div><b>0</b><span>never minus: mistakes become lessons</span></div>
+            <div><b>24 h</b><span>points count after checks</span></div>
+          </div>
+          <p class="label">Levels</p>
+          <ol class="ladder">
+            <li><i></i>Starter</li><li><i></i>Citizen</li><li class="key"><i></i>Guardian</li><li><i></i>Champion</li><li><i></i>Ambassador</li>
+          </ol>
+          <p class="small"><b style="color:var(--ink)">Guardian</b> (45 safe days in about 2 months) unlocks civic benefits: priority slots at BMC and RTO offices, concessions at BMC pools and libraries. No cash, no prizes.</p>
+          <p class="label">What Jam checks, in the background</p>
+          <div class="checks"><span>Junction map</span><span>Police signal log</span><span>Motion sensors</span><span>Pole beacon</span><span>Walker–driver match</span></div>
+          <div class="safety"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFC738" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><div><b>Eyes on the road</b><span>Jam never needs a tap while you cross. Results come after the trip.</span></div></div>
+          <p class="fine">Demo with a made-up junction (sample, Bandra–BKC area, not to scale), signal timings and numbers. Points follow Jam's locked rules in docs/points-system.md.</p>
+        </div>
+        <div class="rbody" id="badgesBody" hidden>
+          <p class="small" style="margin-bottom:10px">Earned for doing the safe thing. Mistakes become lessons, never penalties.</p>
+          <div class="badges" id="badges"></div>
+        </div>
+        <div class="rbody" id="resultBody" hidden aria-live="polite">
+          <div class="empty"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="var(--track)"/><path d="M16 13l11 7-11 7z" fill="var(--ink)"/></svg><span>Play a trip to see what Jam checked and how many points it earned.</span></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"><div class="medal" id="toastMedal"></div><div><b id="toastTitle">Badge earned</b><small id="toastText"></small></div></div>
+
+<script>
+(function () {
+  "use strict";
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  const fmt = (n) => n.toLocaleString("en-IN");
+  const KERB_N = 152, KERB_S = 268, ZEBRA_X = 220;
+
+  // ---- Icons ------------------------------------------------------------------
+  const SV = (d, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#212427" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {
+    walk: SV('<circle cx="13" cy="4" r="1.2"/><path d="M7 21l3-4"/><path d="M16 21l-2-4-3-3 1-6"/><path d="M6 12l2-3 4-1 3 3 3 1"/>'),
+    car: SV('<circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3v-6l2-5h9l4 5h1a2 2 0 0 1 2 2v4h-2m-4 0H9m-6-6h15m-6 0V6"/>'),
+    rider: SV('<circle cx="5" cy="16" r="3"/><circle cx="19" cy="16" r="3"/><path d="M7.5 14h5l4-4H6m1.5 4l4-4"/><path d="M13 6h2l1.5 3 2 4"/>'),
+    zebra: SV('<path d="M5 4v16M10 4v16M15 4v16M20 4v16"/>'),
+    shortcut: SV('<path d="M4 20L20 4"/><path d="M13 4h7v7"/>'),
+    bridge: SV('<path d="M3 19h4V9h10v10h4"/><path d="M7 13h10"/>'),
+    play: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="#212427"/></svg>',
+    next: SV('<path d="M9 6l6 6-6 6"/>', 16),
+    replay: SV('<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/>', 16)
+  };
+  const MEDAL = (d, on, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${on ? '#F4F9FC' : '#9AA3AD'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+  // ---- Situations (rules, checks and maths match docs/points-system.md) ----------
+  // Mumbai drives on the left: eastbound traffic uses the north lane (y 185), westbound the south lane (y 235).
+  const MODE_LABEL = { walk: "Walking", car: "Car", rider: "Two-wheeler" };
+  const SCENARIOS = [
+    { id: "perfect", name: "Perfect crossing", mode: "walk", blurb: "Zebra, on the green", duration: 7.5,
+      signal: [[0, "red"], [3, "green"]],
+      actors: { walker: [[0, 220, 100], [1.4, 220, KERB_N], [3.1, 220, KERB_N], [5.6, 220, KERB_S], [7.5, 220, 310]] },
+      captions: [[0, "Walking to the junction"], [1.4, "Waiting at the kerb on red"], [3.1, "Green: crossing on the zebra"], [5.6, "Across. Trip continues"]],
+      layers: { map: ["ok", "Path ran through the mapped zebra"], signal: ["ok", "Signal log: pedestrian green from 09:14:03"], finger: ["ok", "Stop, wait 1.7 s, straight crossing"], beacon: ["ok", "Pole beacon heard at both kerbs"], match: ["na", "Not needed at a working signal"] },
+      conf: 1, confName: "Verified", badge: "zebra",
+      rules: [["Crossed at the zebra", true], ["Crossed on the pedestrian green", true]],
+      notes: ["Started crossing 0.1 s after the green came on."] },
+    { id: "jaywalk", name: "Jaywalking mid-block", mode: "walk", blurb: "No zebra nearby", duration: 5.5,
+      signal: [[0, "red"], [3, "green"]],
+      actors: { walker: [[0, 540, 100], [1.2, 540, KERB_N], [1.5, 540, KERB_N], [3.6, 540, KERB_S], [5.5, 540, 310]] },
+      captions: [[0, "Walking along the footpath"], [1.5, "Crossing 230 m from the junction"], [3.6, "Across, no zebra here"]],
+      layers: { map: ["warn", "No zebra or signal within 50 m"], signal: ["na", "No signal at this spot"], finger: ["ok", "A crossing was detected"], beacon: ["na", "No beacon here"], match: ["na", "Not used"] },
+      conf: 0, confName: "Not scored", scored: false, hotspot: true,
+      lesson: "Nothing is scored where there's no zebra, so it isn't counted against you. But the spot is flagged, anonymously, as a missing crossing for the BMC.",
+      rules: [["Zebra rule: not scored here", null], ["Signal rule: not scored here", null]],
+      notes: ["Rules are only scored where a zebra or signal exists, so this is not counted as a break.", "The spot is added, anonymously, to the missing-crossing hotspots that the BMC can use for planning."] },
+    { id: "red", name: "Crossing on red", mode: "walk", blurb: "Zebra, but against the signal", duration: 6,
+      signal: [[0, "green"], [1.5, "red"]],
+      actors: { walker: [[0, 220, 100], [1.7, 220, KERB_N], [2.2, 220, KERB_N], [4.6, 220, KERB_S], [6, 220, 310]] },
+      captions: [[0, "Walking to the junction"], [1.5, "Pedestrian signal turns red"], [2.2, "Starts crossing on red"], [4.6, "Across"]],
+      layers: { map: ["ok", "Path ran through the mapped zebra"], signal: ["no", "Signal log: red since 09:14:01"], finger: ["ok", "Brief pause, then crossing"], beacon: ["ok", "Pole beacon heard"], match: ["na", "Not needed at a working signal"] },
+      conf: 1, confName: "Verified",
+      lesson: "Using the zebra still earns 5 points. Waiting for the green would have made it a perfect 10 and kept the streak going.",
+      rules: [["Crossed at the zebra", true], ["Crossed on the pedestrian green", false]],
+      notes: ["Started crossing 0.7 s into the red. No points are taken away.", "Think it's wrong? Every break can be appealed."] },
+    { id: "slow", name: "Slow walker", mode: "walk", blurb: "Starts on green, finishes late", duration: 9,
+      signal: [[0, "red"], [2, "green"], [6.2, "red"]],
+      actors: { walker: [[0, 220, 115], [1.6, 220, KERB_N], [2.1, 220, KERB_N], [7.8, 220, KERB_S], [9, 220, 300]] },
+      captions: [[0, "Walking to the junction"], [2.1, "Green: starts crossing at her own pace"], [6.2, "Signal turns red while still crossing"], [7.8, "Safely across"]],
+      layers: { map: ["ok", "Path ran through the mapped zebra"], signal: ["ok", "Signal log: started on green"], finger: ["ok", "Matched her personal pace profile (0.6 m/s)"], beacon: ["ok", "Pole beacon heard"], match: ["na", "Not needed at a working signal"] },
+      conf: 1, confName: "Verified", badge: "pace", pace: 0.55,
+      rules: [["Crossed at the zebra", true], ["Crossed on the pedestrian green", true]],
+      notes: ["Only the start of a crossing is judged. Finishing on red never counts against anyone.", "Green time here may be too short for slow walkers. That shows up, anonymously, on the government dashboard."] },
+    { id: "down", name: "Signal not working", mode: "walk", blurb: "Blinking amber", duration: 7,
+      signal: [[0, "flash"]], quiet: ["E"],
+      actors: { walker: [[0, 220, 100], [1.4, 220, KERB_N], [3.0, 220, KERB_N], [5.5, 220, KERB_S], [7, 220, 310]], car: [[0, -280, 185], [1.6, 110, 185], [2.4, 170, 185], [5.6, 172, 185], [7, 900, 185]] },
+      captions: [[0, "The signal is blinking amber"], [1.4, "Waiting at the kerb for traffic to stop"], [3.0, "Traffic has stopped: crossing on the zebra"], [5.5, "Across"]],
+      layers: { map: ["ok", "Path ran through the mapped zebra"], signal: ["warn", "Signal reported off, so no red/green judging"], finger: ["ok", "Waited 1.6 s at the kerb, then crossed"], beacon: ["ok", "Pole beacon heard"], match: ["na", "Not used"] },
+      conf: 0.75, confName: "Strong", badge: "down",
+      rules: [["Crossed at the zebra", true], ["Waited for traffic to stop (no-signal mode)", true]],
+      notes: ["When a signal is down, the app switches to no-signal mode and doesn't judge red or green.", "There's no danger bonus at broken signals, so nobody is tempted to cross there for points."] },
+    { id: "giveway", name: "Car gives way", mode: "car", blurb: "Zebra with no signal", duration: 7.5, you: "car",
+      signal: [[0, "none"]], quiet: ["E"],
+      actors: { car: [[0, -280, 185], [1.5, 110, 185], [2.2, 176, 185], [5.2, 178, 185], [7.5, 900, 185]], walker2: [[0, 220, 100], [1.7, 220, KERB_N], [2.5, 220, KERB_N], [4.8, 220, KERB_S], [6, 220, 310]] },
+      captions: [[0, "Driving towards a zebra with no signal"], [2.2, "Slows and stops behind the line"], [2.5, "A pedestrian crosses"], [5.2, "Zebra clear: car moves on"]],
+      layers: { map: ["ok", "Mapped zebra with no signal"], signal: ["na", "No signal at this zebra"], finger: ["ok", "Smooth slow-down, full stop before the line"], beacon: ["na", "No beacon here"], match: ["ok", "A walker's phone was on the zebra while this car was stopped"] },
+      conf: 0.75, confName: "Strong, raised by the walker–driver match", badge: "giveway",
+      rules: [["Gave way to the pedestrian on the zebra", true], ["Stopped behind the line", true]],
+      notes: ["The match only raised confidence from ×0.5 to ×0.75. It never adds extra points.", "The pedestrian earns their own crossing points too."] },
+    { id: "jump", name: "Two-wheeler jumps the red", mode: "rider", blurb: "Through the stop line on red", duration: 6, you: "rider",
+      signal: [[0, "green"]], quiet: ["E"],
+      actors: { rider: [[0, -280, 182], [1.9, 330, 182], [3.0, 900, 182]], walker2: [[0, 220, 110], [1.2, 220, KERB_N], [2.4, 220, KERB_N], [4.8, 220, KERB_S], [6, 220, 300]] },
+      captions: [[0, "Rider approaching on red"], [1.0, "Passes the stop line at 38 km/h without stopping"], [2.4, "Pedestrian crosses once the rider has passed"]],
+      layers: { map: ["ok", "Mapped stop line and zebra"], signal: ["no", "Signal log: vehicle red throughout"], finger: ["no", "No slow-down, 38 km/h through the junction"], beacon: ["ok", "Pole beacon heard"], match: ["na", "Not needed at a working signal"] },
+      conf: 1, confName: "Verified", rider: true,
+      lesson: "Stopping at the red and behind the line would have earned 25 points with the two-wheeler bonus. Jam never reports anyone; fines stay the police's job.",
+      rules: [["Stopped at the red", false], ["Stopped behind the line, zebra clear", false]],
+      notes: ["No points are taken away, and the app never reports anyone.", "This high-confidence break lowers the safe rate and pauses the streak."] },
+    { id: "fob", name: "Foot overbridge", mode: "walk", blurb: "Crossing above the traffic", duration: 7,
+      signal: [[0, "red"], [3.5, "green"]], climb: true,
+      actors: { walker: [[0, 433, 96], [1.2, 433, 126], [5.6, 433, 294], [7, 433, 330]] },
+      captions: [[0, "Walking to the overbridge"], [1.2, "Climbing the stairs"], [2.0, "Crossing above the traffic"], [5.6, "Down the other side"]],
+      layers: { map: ["ok", "Path followed the mapped overbridge"], signal: ["na", "Not needed above the road"], finger: ["ok", "Barometer: +5.2 m climb and descent"], beacon: ["ok", "Stair beacon heard"], match: ["na", "Not used"] },
+      conf: 1, confName: "Verified", badge: "bridge",
+      rules: [["Used the foot overbridge (counts as zebra and green)", true], ["Crossing above traffic", true]],
+      notes: ["Using an overbridge, subway or skywalk counts as a perfect crossing."] }
+  ];
+  // Moments when the trip window turns green (a good move) or red (a wrong crossing), in scenario seconds
+  const MOMENTS = {
+    perfect: [[3.1, "good", "Waited for the green"]],
+    jaywalk: [[1.5, "bad", "Crossing where there's no zebra"]],
+    red: [[2.2, "bad", "Crossing on red"]],
+    slow: [[2.1, "good", "Started on the green"]],
+    down: [[3.0, "good", "Waited for traffic to stop"]],
+    giveway: [[2.2, "good", "Stopped for the walker"]],
+    jump: [[1.5, "bad", "Jumped the red light"]],
+    fob: [[1.2, "good", "Took the overbridge"]]
+  };
+  const BADGES = {
+    zebra: { name: "Zebra Pro", text: "A perfect crossing: zebra and green.", icon: '<path d="M5 4v16M10 4v16M15 4v16M20 4v16"/>' },
+    patient: { name: "Patient Walker", text: "Your turn: you waited for the green.", icon: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>' },
+    pace: { name: "Own Pace", text: "Started on green, finished at your own pace.", icon: '<circle cx="13" cy="4" r="1.2"/><path d="M7 21l3-4"/><path d="M16 21l-2-4-3-3 1-6"/><path d="M6 12l2-3 4-1 3 3 3 1"/>' },
+    down: { name: "Signal-down Smart", text: "Waited for traffic to stop when the signal was off.", icon: '<rect x="8" y="3" width="8" height="18" rx="3"/><circle cx="12" cy="12" r="1.5"/>' },
+    giveway: { name: "Gives Way", text: "Stopped for a pedestrian on the zebra.", icon: '<path d="M12 20l-8-14h16z"/>' },
+    bridge: { name: "Bridge Walker", text: "Crossed above the traffic.", icon: '<path d="M3 19h4V9h10v10h4"/><path d="M7 13h10"/>' }
+  };
+  const BADGE_ORDER = ["zebra", "patient", "pace", "down", "giveway", "bridge"];
+
+  // ---- Session state -----------------------------------------------------------
+  const S = { points: 0, followed: 0, scored: 0, streak: 0, explored: new Map(), badges: new Set(), mode: "watch", current: SCENARIOS[0], speed: 1, turns: 0, turnsGreen: 0, bestWait: 0 };
+
+  function points(sc) {
+    if (sc.scored === false) return { base: 0, total: 0, bonus: 0, clean: false, line: "Not scored: no zebra or signal here" };
+    const ok = sc.rules.filter(r => r[1] === true).length;
+    const base = ok * 5;
+    let mult = sc.conf; const parts = [`${base} base`, `×${sc.conf} sure`];
+    if (sc.rider) { mult *= 1.25; parts.push("×1.25 two-wheeler"); }
+    const total = Math.round(base * mult);
+    const clean = ok === sc.rules.length;
+    const bonus = clean ? 10 : 0;
+    return { base, total, bonus, clean, line: parts.join(" ") + ` = ${total}` + (clean ? " + 10 clean trip" : " · no clean-trip bonus") };
+  }
+
+  // ---- People and vehicles (drawn top-down; vehicles face +x, people face +y) -------
+  const PERSON = (shirt, hair) => `<ellipse class="l1" cx="-2.6" cy="0" rx="1.9" ry="3.4" fill="#2A2E33"/><ellipse class="l2" cx="2.6" cy="0" rx="1.9" ry="3.4" fill="#2A2E33"/><ellipse class="a1" cx="-7" cy="0" rx="1.7" ry="2.8" fill="#B07A52"/><ellipse class="a2" cx="7" cy="0" rx="1.7" ry="2.8" fill="#B07A52"/><ellipse cx="0" cy="0" rx="6.6" ry="4" fill="${shirt}" stroke="#fff" stroke-width="1.4"/><circle cx="0" cy="0.9" r="3.3" fill="${hair}"/>`;
+  function limbs(g) { return { g, l1: g.querySelector(".l1"), l2: g.querySelector(".l2"), a1: g.querySelector(".a1"), a2: g.querySelector(".a2"), ph: Math.random() * 6 }; }
+  function stride(p, moving, now, rate = 11) {
+    const s = moving ? Math.sin(now / 1000 * rate + p.ph) : 0;
+    p.l1.setAttribute("transform", `translate(0 ${(s * 3).toFixed(2)})`); p.l2.setAttribute("transform", `translate(0 ${(-s * 3).toFixed(2)})`);
+    p.a1.setAttribute("transform", `translate(0 ${(-s * 2).toFixed(2)})`); p.a2.setAttribute("transform", `translate(0 ${(s * 2).toFixed(2)})`);
+  }
+  const shadow = (l, w, rx) => `<rect x="${-l / 2 + 1.5}" y="${-w / 2 + 2.5}" width="${l}" height="${w}" rx="${rx}" fill="#000" opacity=".2"/>`;
+  const CAR_COLS = ["#F4F9FC", "#C9D0D6", "#9AA3AD", "#5E7A91", "#B8483A", "#E8E2D4", "#3E5368"];
+  const HELMETS = ["#FFC738", "#F4F9FC", "#D95338", "#16A3FB", "#2A2E33"];
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  function vehicle(kind, color) {
+    if (kind === "bus") return { len: 84, vmax: 100, svg: shadow(84, 24, 5) + `<rect x="-42" y="-12" width="84" height="24" rx="5" fill="#C93A2E" stroke="#0E1012" stroke-width="1.2"/><rect x="-37" y="-8.5" width="70" height="17" rx="3" fill="#DE5A4D"/>` + [-30, -16, -2, 12].map(x => `<rect x="${x}" y="-4" width="9" height="8" rx="1.5" fill="#B5342A"/>`).join("") + `<rect x="35" y="-10" width="5" height="20" rx="1.5" fill="#33414F"/><rect x="40" y="-10" width="2" height="4" fill="#FFF6C8"/><rect x="40" y="6" width="2" height="4" fill="#FFF6C8"/>` };
+    if (kind === "scooter") return { len: 22, vmax: 165, svg: shadow(22, 8, 4) + `<rect x="-11" y="-3.5" width="22" height="7" rx="3.5" fill="${color}" stroke="#0E1012" stroke-width="1"/><rect x="7" y="-6.5" width="2.2" height="13" rx="1.1" fill="#0E1012"/><ellipse cx="-1.5" cy="0" rx="3.2" ry="6.4" fill="#5E666E"/><circle cx="-1" cy="0" r="4.2" fill="${pick(HELMETS)}" stroke="#0E1012" stroke-width="1"/>` };
+    if (kind === "auto") return { len: 26, vmax: 115, svg: shadow(26, 16, 6) + `<path d="M-13 -8H5Q13 -8 13 0Q13 8 5 8H-13Z" fill="#2A2E33" stroke="#0E1012" stroke-width="1.2"/><rect x="-12" y="-7" width="15" height="14" rx="3" fill="#FFC738"/><rect x="4" y="-5.5" width="3.5" height="11" rx="1.5" fill="#5E7A91"/><circle cx="11.3" cy="0" r="1.6" fill="#FFF6C8"/>` };
+    const taxi = kind === "taxi", body = taxi ? "#24272B" : color, roof = taxi ? "#FFC738" : color;
+    return { len: 38, vmax: 150, svg: shadow(38, 19, 5) + `<rect x="-19" y="-9.5" width="38" height="19" rx="5" fill="${body}" stroke="#0E1012" stroke-width="1.2"/><rect x="-9" y="-7.5" width="14" height="15" rx="2.5" fill="${roof}"/>${taxi ? "" : '<rect x="-9" y="-7.5" width="14" height="15" rx="2.5" fill="#fff" opacity=".18"/>'}<rect x="5" y="-7.5" width="7" height="15" rx="2" fill="#33414F"/><rect x="-14.5" y="-7" width="5" height="14" rx="1.6" fill="#33414F"/><rect x="16.6" y="-8" width="2.2" height="3.4" rx="1" fill="#FFF6C8"/><rect x="16.6" y="4.6" width="2.2" height="3.4" rx="1" fill="#FFF6C8"/><rect x="-19" y="-8" width="1.8" height="3.4" fill="#E0463A"/><rect x="-19" y="4.6" width="1.8" height="3.4" fill="#E0463A"/>` };
+  }
+  function pickKind() { const r = Math.random(); return r < 0.07 ? "bus" : r < 0.22 ? "auto" : r < 0.42 ? "scooter" : r < 0.56 ? "taxi" : "car"; }
+
+  // Scripted actors
+  $("car").innerHTML = vehicle("car", "#F4F9FC").svg;
+  $("rider").innerHTML = vehicle("scooter", "#16A3FB").svg;
+  $("walker").querySelector(".rot").innerHTML = PERSON("#16A3FB", "#2B1D14");
+  $("walker2").querySelector(".rot").innerHTML = PERSON("#B7C3CF", "#3B2A20");
+  const P_WALKER = limbs($("walker").querySelector(".rot")), P_WALKER2 = limbs($("walker2").querySelector(".rot"));
+
+  // ---- Live traffic --------------------------------------------------------------
+  const LANES = {
+    E: { axis: "x", dir: 1, c: 185, stop: 192, box: [260, 360], grp: "ew", spawn: -460, end: 1100, rot: 0, every: [1.3, 2.8] },
+    W: { axis: "x", dir: -1, c: 235, stop: 368, box: [260, 360], grp: "ew", spawn: 1100, end: -460, rot: 180, every: [1.3, 2.8] },
+    S: { axis: "y", dir: 1, c: 335, stop: 152, box: [160, 260], grp: "ns", spawn: -360, end: 760, rot: 90, every: [1.9, 3.6] },
+    N: { axis: "y", dir: -1, c: 285, stop: 268, box: [160, 260], grp: "ns", spawn: 760, end: -360, rot: -90, every: [1.9, 3.6] }
+  };
+  const vehicles = []; const spawnT = { E: 0.2, W: 0.9, S: 0.5, N: 1.4 };
+  let quiet = [];
+  function spawn(id) {
+    const L = LANES[id], kind = pickKind(), m = vehicle(kind, pick(CAR_COLS));
+    for (const v of vehicles) if (v.lane === id && Math.abs(v.s - L.spawn) < (v.len + m.len) / 2 + 40) return false;
+    const g = document.createElementNS(NS, "g"); g.innerHTML = m.svg; $("traffic").appendChild(g);
+    const vmax = m.vmax * (0.85 + Math.random() * 0.25);
+    vehicles.push({ lane: id, s: L.spawn, v: vmax * 0.9, len: m.len, vmax, off: kind === "scooter" ? (Math.random() - 0.5) * 12 : 0, el: g });
+    return true;
+  }
+  function clearLane(ids) { for (let i = vehicles.length - 1; i >= 0; i--) if (ids.includes(vehicles[i].lane)) { vehicles[i].el.remove(); vehicles.splice(i, 1); } }
+  // Is any vehicle of the other road inside the junction box?
+  function boxBusy(grp, scripted) {
+    for (const v of vehicles) { const L = LANES[v.lane]; if (L.grp === grp) continue; if (v.s + v.len / 2 > L.box[0] && v.s - v.len / 2 < L.box[1]) return true; }
+    if (grp === "ns") for (const o of scripted) if (o.x + 20 > 260 && o.x - 20 < 360) return true;
+    return false;
+  }
+  function updateTraffic(dt, ctl, peds, scripted, userBrake) {
+    for (const id in spawnT) {
+      if (quiet.includes(id)) continue;
+      spawnT[id] -= dt;
+      if (spawnT[id] <= 0) { const L = LANES[id]; spawnT[id] = spawn(id) ? L.every[0] + Math.random() * (L.every[1] - L.every[0]) : 0.4; }
+    }
+    for (const v of vehicles) {
+      const L = LANES[v.lane], dir = L.dir, front = v.s + v.len / 2 * dir, state = ctl[L.grp];
+      let target = null; const lim = (t) => { if (target === null || (t - target) * dir < 0) target = t; };
+      if (state === "red" || state === "amber") { const d = (L.stop - front) * dir; if (d > -2 && (state === "red" || d > 30)) lim(L.stop); }
+      const entry = dir > 0 ? L.box[0] : L.box[1], de = (entry - front) * dir;
+      if (de > -2 && de < 70 && boxBusy(L.grp, scripted)) lim(entry - 3 * dir);
+      if (L.axis === "x") for (const p of peds) {
+        const inLane = Math.abs(p.y - L.c) < 42;
+        const atZebra = Math.abs(p.x - ZEBRA_X) < 22 && p.y > KERB_N - 6 && p.y < KERB_S + 6 && state !== "green";
+        if (!inLane && !atZebra) continue;
+        const gap = (p.x - front) * dir;
+        if (gap > -14 && gap < 140) { lim(p.x - 24 * dir); if (p.user && Math.abs(p.y - L.c) < 28 && gap < 46 && v.v > 80) userBrake(); }
+      }
+      for (const o of vehicles) { if (o === v || o.lane !== v.lane) continue; const d = (o.s - v.s) * dir; if (d > 0 && d < (o.len + v.len) / 2 + 90) lim(o.s - (o.len / 2 + 9) * dir); }
+      if (v.lane === "E") for (const o of scripted) { const d = (o.x - v.s) * dir; if (d > 0 && d < 140) lim(o.x - 30 * dir); }
+      const vmax = v.vmax * (state === "caution" ? 0.45 : 1);
+      const want = target === null ? vmax : Math.max(0, Math.min(vmax, (target - front) * dir * 3));
+      v.v += (want - v.v) * Math.min(1, dt * (want < v.v ? 13 : 2.2));
+      v.s += v.v * dir * dt;
+    }
+    for (let i = vehicles.length - 1; i >= 0; i--) { const v = vehicles[i], L = LANES[v.lane]; if ((v.s - L.end) * L.dir > 0) { v.el.remove(); vehicles.splice(i, 1); } }
+  }
+  function renderTraffic() {
+    for (const v of vehicles) { const L = LANES[v.lane]; const x = L.axis === "x" ? v.s : L.c + v.off, y = L.axis === "x" ? L.c + v.off : v.s; v.el.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${L.rot})`); }
+  }
+  function controlFor(s) {
+    return { ew: s === "green" ? "red" : s === "amberV" ? "amber" : s === "red" ? "green" : s === "flash" ? "caution" : "free",
+             ns: s === "green" ? "green" : (s === "red" || s === "amberV") ? "red" : s === "flash" ? "caution" : "free" };
+  }
+
+  // ---- Footpath crowd ------------------------------------------------------------
+  const CROWD_PATHS = [[-300, 148, 236, 148], [-300, 274, 128, 274], [380, 150, 980, 150], [480, 96, 980, 96], [470, 316, 980, 316], [372, -260, 372, 112], [244, 290, 244, 760], [-300, 140, 120, 140]];
+  const crowd = CROWD_PATHS.map(([x1, y1, x2, y2], i) => {
+    const g = document.createElementNS(NS, "g"); const r = document.createElementNS(NS, "g");
+    r.innerHTML = PERSON(pick(["#B7C3CF", "#C9D0D6", "#E8C9A8", "#9FB8C9", "#D8B4B4", "#B9D3BF"]), pick(["#2B1D14", "#3B2A20", "#5E666E"]));
+    g.appendChild(r); $("crowd").appendChild(g);
+    return { x1, y1, x2, y2, k: Math.random(), d: Math.random() < 0.5 ? 1 : -1, sp: 14 + Math.random() * 12, len: Math.hypot(x2 - x1, y2 - y1), g, r, p: limbs(r), pause: 0 };
+  });
+  function updateCrowd(dt, now) {
+    for (const c of crowd) {
+      if (c.pause > 0) { c.pause -= dt; stride(c.p, false, now); }
+      else { c.k += c.d * c.sp * dt / c.len; if (c.k > 1 || c.k < 0) { c.k = Math.max(0, Math.min(1, c.k)); c.d *= -1; c.pause = 0.6 + Math.random() * 1.5; } stride(c.p, true, now, 9); }
+      const x = c.x1 + (c.x2 - c.x1) * c.k, y = c.y1 + (c.y2 - c.y1) * c.k;
+      const ang = Math.atan2((c.y2 - c.y1) * c.d, (c.x2 - c.x1) * c.d) * 180 / Math.PI - 90;
+      c.g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`); c.r.setAttribute("transform", `rotate(${ang.toFixed(0)}) scale(.9)`);
+    }
+  }
+
+  // ---- Left column ----------------------------------------------------------------
+  function renderScenarios() {
+    $("scns").innerHTML = SCENARIOS.map(sc => {
+      const st = S.explored.get(sc.id);
+      const chip = !st ? '<span class="st st-new">New</span>' : st === "badge" ? '<span class="st st-badge">Badge</span>' : st === "lesson" ? '<span class="st st-lesson">Lesson</span>' : '<span class="st st-new">Played</span>';
+      return `<button class="scn" data-id="${sc.id}" aria-pressed="${S.mode === "watch" && S.current.id === sc.id}"><span class="mi">${ICON[sc.mode]}</span><span style="min-width:0"><b>${sc.name}</b><small>${MODE_LABEL[sc.mode]} · ${sc.blurb}</small></span>${chip}</button>`;
+    }).join("");
+    const n = S.explored.size;
+    $("exploredText").textContent = `${n} of 8 explored`;
+    $("exploredBar").style.width = (100 * n / 8) + "%";
+  }
+  $("scns").addEventListener("click", e => { const b = e.target.closest(".scn"); if (!b || busy()) return; selectScenario(SCENARIOS.find(s => s.id === b.dataset.id)); });
+
+  const ROUTES = [
+    { id: "zebra", name: "At the zebra", text: "Wait at the kerb, choose your moment", icon: ICON.zebra },
+    { id: "shortcut", name: "Shortcut, mid-road", text: "Closer, but no zebra here", icon: ICON.shortcut },
+    { id: "bridge", name: "Foot overbridge", text: "Up the stairs, over the traffic", icon: ICON.bridge }
+  ];
+  let route = "zebra";
+  function renderRoutes() { $("routes").innerHTML = ROUTES.map(r => `<button class="route" data-r="${r.id}" aria-pressed="${route === r.id}"><span class="mi">${r.icon}</span><span><b>${r.name}</b><small>${r.text}</small></span></button>`).join(""); }
+  $("routes").addEventListener("click", e => { const b = e.target.closest(".route"); if (!b || busy()) return; route = b.dataset.r; renderRoutes(); resetTurn(); });
+
+  function renderBadges(popId) {
+    $("badges").innerHTML = BADGE_ORDER.map(id => { const b = BADGES[id], on = S.badges.has(id); return `<div class="badge ${on ? "on" : ""} ${popId === id ? "pop" : ""}" title="${on ? b.name + ": " : "Locked: "}${b.text}"><div class="medal">${MEDAL(b.icon, on)}</div>${on ? b.name : "Locked"}</div>`; }).join("");
+    $("hBadges").textContent = `${S.badges.size}/6`;
+  }
+
+  function setMode(m) {
+    if (busy()) return;
+    S.mode = m;
+    $("tabWatch").setAttribute("aria-selected", m === "watch"); $("tabTurn").setAttribute("aria-selected", m === "turn");
+    $("panelWatch").hidden = m !== "watch"; $("panelTurn").hidden = m !== "turn";
+    resetStage();
+    if (m === "watch") selectScenario(S.current); else { quiet = []; ["car", "rider", "walker2"].forEach(a => vis(a, false)); resetTurn(); }
+    renderControls(); renderScenarios();
+  }
+  $("tabWatch").addEventListener("click", () => setMode("watch"));
+  $("tabTurn").addEventListener("click", () => setMode("turn"));
+  function showTab(t) {
+    $("tabHow").setAttribute("aria-selected", t === "how"); $("tabResult").setAttribute("aria-selected", t === "result"); $("tabBadges").setAttribute("aria-selected", t === "badges");
+    $("howBody").hidden = t !== "how"; $("resultBody").hidden = t !== "result"; $("badgesBody").hidden = t !== "badges";
+  }
+  $("tabHow").addEventListener("click", () => showTab("how"));
+  $("tabResult").addEventListener("click", () => showTab("result"));
+  $("tabBadges").addEventListener("click", () => showTab("badges"));
+  $("stBadges").addEventListener("click", () => showTab("badges"));
+
+  // ---- Green / red trip window ------------------------------------------------------
+  let bannerTimer;
+  function moment(kind, text) {
+    const card = $("stagecard"); card.classList.remove("good", "bad"); card.classList.add(kind);
+    const f = $("flash"); f.className = "flash " + kind; void f.offsetWidth; f.classList.add("go");
+    const b = $("banner"); b.className = "banner " + kind; $("bannerIcon").textContent = kind === "good" ? "✓" : "✕"; $("bannerText").textContent = text;
+    void b.offsetWidth; b.classList.add("show");
+    clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove("show"), 2800);
+  }
+  function neutral() { $("stagecard").classList.remove("good", "bad"); $("flash").className = "flash"; $("banner").classList.remove("show"); clearTimeout(bannerTimer); }
+
+  // ---- Controls ------------------------------------------------------------------
+  function renderControls() {
+    const c = $("controls");
+    if (S.mode === "watch") {
+      c.innerHTML = `<button class="btn" id="playBtn">${ICON.play}Play trip</button>
+        <button class="btn ghost" id="nextBtn">Next${ICON.next}</button>
+        <div class="seg" role="group" aria-label="Speed"><button data-s="1" aria-pressed="${S.speed === 1}">1×</button><button data-s="2" aria-pressed="${S.speed === 2}">2×</button></div>
+        <span class="hint"><span class="kbd">Space</span> to play</span>${BIG_BTN()}`;
+      $("playBtn").addEventListener("click", playScenario);
+      $("nextBtn").addEventListener("click", () => { if (busy()) return; const i = SCENARIOS.indexOf(S.current); selectScenario(SCENARIOS[(i + 1) % SCENARIOS.length]); });
+      c.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => { S.speed = +b.dataset.s; renderControls(); }));
+    } else {
+      c.innerHTML = `<button class="btn" id="goBtn">${ICON.play}Start walking</button>
+        <button class="btn" id="crossBtn" disabled>Cross now</button>
+        <span class="hint"><span class="kbd">Space</span> to cross</span>${BIG_BTN()}`;
+      $("goBtn").addEventListener("click", startTurn);
+      $("crossBtn").addEventListener("click", crossNow);
+    }
+    $("bigBtn").addEventListener("click", () => { document.body.classList.toggle("focus"); renderControls(); });
+  }
+  const BIG_BTN = () => { const on = document.body.classList.contains("focus"); return `<button class="btn ghost" id="bigBtn" aria-pressed="${on}">${SV(on ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>' : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', 16)}${on ? "Smaller view" : "Bigger view"}</button>`; };
+  document.addEventListener("keydown", e => {
+    if (e.code !== "Space" || /input|textarea|select|button/i.test(e.target.tagName)) return;
+    e.preventDefault();
+    if (S.mode === "watch") { if (!busy()) playScenario(); }
+    else if (turn.phase === "wait") crossNow();
+    else if (turn.phase === "idle" || turn.phase === "done") startTurn();
+  });
+
+  // ---- Stage helpers ----------------------------------------------------------------
+  const ACTORS = ["walker", "walker2", "car", "rider"];
+  const pos = { walker: { x: 0, y: 0, on: false }, walker2: { x: 0, y: 0, on: false }, car: { x: 0, y: 0, on: false }, rider: { x: 0, y: 0, on: false } };
+  const OFF = { r: "#4A2520", a: "#4A3B12", g: "#1A3A27" };
+  function at(path, t) {
+    if (t <= path[0][0]) return [path[0][1], path[0][2]];
+    for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i]; if (t <= b[0]) { const k = (t - a[0]) / (b[0] - a[0] || 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; } }
+    const l = path[path.length - 1]; return [l[1], l[2]];
+  }
+  function vis(name, on) { pos[name].on = on; $(name).setAttribute("visibility", on ? "visible" : "hidden"); }
+  function place(name, x, y) { pos[name].x = x; pos[name].y = y; vis(name, true); $(name).setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`); }
+  let pedLamp = "off";
+  function setSignal(s, count) {
+    const show = s !== "none";
+    $("pedSignal").setAttribute("visibility", show ? "visible" : "hidden"); $("vehSignal").setAttribute("visibility", show ? "visible" : "hidden"); $("noSignal").setAttribute("visibility", show ? "hidden" : "visible");
+    const ped = s === "red" || s === "amberV" ? "red" : s === "green" ? "green" : "off";
+    pedLamp = s === "none" ? "none" : s === "flash" ? "flash" : ped;
+    $("pedR").setAttribute("fill", ped === "red" ? "#FF5A47" : OFF.r);
+    $("pedG").setAttribute("fill", ped === "green" ? "#3ED175" : OFF.g);
+    $("vehR").setAttribute("fill", s === "green" ? "#FF5A47" : OFF.r);
+    $("vehG").setAttribute("fill", s === "red" ? "#3ED175" : OFF.g);
+    const flash = s === "flash" && Math.floor(performance.now() / 450) % 2 === 0;
+    $("vehA").setAttribute("fill", s === "amberV" || flash ? "#FFC738" : OFF.a);
+    const ct = $("pedCount");
+    ct.textContent = count != null && show && s !== "flash" ? String(count).padStart(2, "0") : "";
+    ct.setAttribute("fill", ped === "green" ? "#3ED175" : "#FF8A7A");
+    $("zebraGlow").setAttribute("opacity", ped === "green" ? ".3" : "0");
+  }
+  let trailPts = [];
+  function trail(x, y) { const last = trailPts[trailPts.length - 1]; const pt = `${x.toFixed(0)},${y.toFixed(0)}`; if (pt === last) return; trailPts.push(pt); if (trailPts.length > 200) trailPts.shift(); $("trail").setAttribute("points", trailPts.join(" ")); }
+  function resetStage() {
+    ["hotspot", "hotspotLabel", "climb"].forEach(id => $(id).setAttribute("visibility", "hidden"));
+    ACTORS.forEach(a => vis(a, false));
+    trailPts = []; $("trail").setAttribute("points", "");
+    $("floaters").innerHTML = "";
+    ptr.wait = 0; ptr.state = "idle"; ptr.last = null;
+  }
+  function floater(x, y, text, color) {
+    if (reduce) return;
+    const g = document.createElementNS(NS, "text");
+    g.setAttribute("x", x); g.setAttribute("y", y); g.setAttribute("text-anchor", "middle"); g.setAttribute("font-weight", "800"); g.setAttribute("font-size", "22"); g.setAttribute("fill", color); g.setAttribute("stroke", "#212427"); g.setAttribute("stroke-width", "4"); g.setAttribute("paint-order", "stroke");
+    g.textContent = text; $("floaters").appendChild(g);
+    const t0 = performance.now();
+    (function up(now) { const k = Math.min(1, (now - t0) / 1300); g.setAttribute("y", y - 50 * k); g.setAttribute("opacity", 1 - k * k); if (k < 1) requestAnimationFrame(up); else g.remove(); })(t0);
+  }
+  const clockAt = (t) => { const s = Math.floor(t), m = 14 + Math.floor(s / 60); return `09:${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+
+  // ---- The "you" pointer -------------------------------------------------------------
+  // Tracks whoever the citizen is (walker, or the car/rider in driver situations) and says what they're doing.
+  const ptr = { actor: "walker", last: null, speed: 0, heading: 90, wait: 0, state: "idle", text: "", color: "" };
+  const TAG_COL = { idle: "#9AA3AD", walk: "#9AA3AD", wait: "#FFC738", green: "#3ED175", red: "#FF5A47", mid: "#FFC738", zebra: "#16A3FB", bridge: "#16A3FB", drive: "#16A3FB", stop: "#FFC738", done: "#3ED175" };
+  function setTag(text, kind) {
+    if (text === ptr.text && kind === ptr.color) return;
+    ptr.text = text; ptr.color = kind;
+    const t = $("tagText"); t.textContent = text;
+    let w; try { w = t.getComputedTextLength(); } catch (e) { w = text.length * 6; }
+    if (!w) w = text.length * 6;
+    const total = 3 + 30 + 8 + 7 + w + 11, x0 = -total / 2;
+    $("tagBox").setAttribute("x", x0); $("tagBox").setAttribute("width", total);
+    $("tagChip").setAttribute("x", x0 + 3); $("tagYou").setAttribute("x", x0 + 18);
+    $("tagDot").setAttribute("cx", x0 + 3 + 30 + 8); $("tagDot").setAttribute("fill", TAG_COL[kind]);
+    $("tagText").setAttribute("x", x0 + 3 + 30 + 8 + 7);
+    $("tagChip").setAttribute("fill", ptr.actor === "walker" ? "#16A3FB" : "#FFC738");
+  }
+  function updatePointer(dt, now, live, done) {
+    const a = ptr.actor, p = pos[a];
+    if (!p.on) { $("youTag").setAttribute("visibility", "hidden"); return; }
+    if (ptr.last && dt > 0) {
+      const dx = p.x - ptr.last.x, dy = p.y - ptr.last.y, d = Math.hypot(dx, dy);
+      ptr.speed += (d / dt - ptr.speed) * Math.min(1, dt * 8);
+      if (d > 0.05) { const h = Math.atan2(dy, dx) * 180 / Math.PI; let diff = ((h - ptr.heading + 540) % 360) - 180; ptr.heading += diff * Math.min(1, dt * 10); }
+    }
+    ptr.last = { x: p.x, y: p.y };
+    const moving = ptr.speed > 4;
+    let text, kind;
+    if (a === "walker") {
+      $("wRot").setAttribute("transform", `rotate(${(ptr.heading - 90).toFixed(1)})`);
+      stride(P_WALKER, live && moving, now, 12);
+      const k = (now / 1500) % 1; $("wPulse").setAttribute("r", (11 + 20 * k).toFixed(1)); $("wPulse").setAttribute("opacity", (0.6 * (1 - k)).toFixed(2));
+      const elevated = isElevated(p);
+      const onRoad = p.y > 158 && p.y < 262;
+      if (!live) { text = done ? "Trip done" : "Ready"; kind = done ? "done" : "idle"; ptr.wait = 0; }
+      else if (elevated) { text = "On the bridge, above traffic"; kind = "bridge"; ptr.wait = 0; }
+      else if (onRoad) {
+        ptr.wait = 0;
+        if (Math.abs(p.x - ZEBRA_X) > 24) { text = "Crossing mid-road"; kind = "mid"; }
+        else if (pedLamp === "green") { text = "Crossing on green"; kind = "green"; }
+        else if (pedLamp === "red") { text = "Crossing on red"; kind = "red"; }
+        else { text = "Crossing on the zebra"; kind = "zebra"; }
+      }
+      else if (!moving && Math.abs(p.y - KERB_N) < 3) { ptr.wait += dt; text = `Waiting at the kerb · ${Math.floor(ptr.wait)} s`; kind = "wait"; }
+      else { text = p.y > KERB_S ? "Across, walking on" : "Walking"; kind = "walk"; }
+    } else {
+      const kmh = Math.round(ptr.speed * (a === "rider" ? 0.115 : 0.12));
+      if (!live) { text = done ? "Trip done" : "Ready"; kind = done ? "done" : "idle"; }
+      else if (!moving) { text = "Stopped behind the line"; kind = "stop"; }
+      else { text = `${a === "rider" ? "Riding" : "Driving"} · ${kmh} km/h`; kind = "drive"; }
+    }
+    setTag(text, kind);
+    // Keep the pointer readable when the junction is drawn small
+    const ctm = $("junction").getScreenCTM(), k = ctm ? Math.max(1, Math.min(2.2, 0.95 / ctm.a)) : 1;
+    if (a === "walker") $("walker").setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${k.toFixed(2)})`);
+    const lift = a === "walker" ? 0 : -4;
+    $("youTag").setAttribute("transform", `translate(${p.x.toFixed(1)} ${(p.y + lift).toFixed(1)}) scale(${k.toFixed(2)})`);
+    $("youTag").setAttribute("visibility", "visible");
+  }
+  function isElevated(p) {
+    const onBridge = Math.abs(p.x - 433) < 16 && p.y > 118 && p.y < 304;
+    return onBridge && (S.mode === "watch" ? S.current.id === "fob" : route === "bridge");
+  }
+
+  // ---- Watch mode ----------------------------------------------------------------------
+  let running = false, watchT = 0, watchDone = false;
+  const busy = () => running || (turn.phase !== "idle" && turn.phase !== "done");
+  function selectScenario(sc) {
+    S.current = sc; resetStage(); neutral(); watchT = 0; watchDone = false;
+    quiet = sc.quiet || []; clearLane(quiet);
+    ptr.actor = sc.you || "walker";
+    drawScenario(sc, 0);
+    $("captionText").textContent = sc.captions[0][1] + ". Press Play.";
+    renderScenarios();
+  }
+  function sigAt(sc, t) { let s = sc.signal[0][1]; sc.signal.forEach(([tt, v]) => { if (t >= tt) s = v; }); return s; }
+  function watchSig(sc, t) { const s = sigAt(sc, t); if (s === "red") { const n = sc.signal.find(([tt]) => tt > t); if (n && n[1] === "green" && n[0] - t < 1.6) return "amberV"; } return s; }
+  function nextChange(sc, t) { const n = sc.signal.find(([tt]) => tt > t); return n ? Math.max(1, Math.ceil(n[0] - t)) : null; }
+  function drawScenario(sc, t) {
+    ACTORS.forEach(name => { const p = sc.actors[name]; if (!p) { vis(name, false); return; } const [x, y] = at(p, t); place(name, x, y); if (name === ptr.actor && t > 0) trail(x, y); });
+    if (sc.actors.walker2) { const [x0, y0] = at(sc.actors.walker2, Math.max(0, t - 0.05)), [x1, y1] = at(sc.actors.walker2, t); stride(P_WALKER2, running && Math.hypot(x1 - x0, y1 - y0) > 0.1, performance.now()); }
+    $("clock").textContent = clockAt(t);
+    let cap = sc.captions[0][1]; sc.captions.forEach(([tt, v]) => { if (t >= tt) cap = v; }); if (running) $("captionText").textContent = cap;
+    $("climb").setAttribute("visibility", sc.climb && t > 1.2 && t < 5.6 ? "visible" : "hidden");
+  }
+  function playScenario() {
+    if (busy()) return;
+    if (watchDone) selectScenario(S.current);
+    running = true; resetStage(); neutral(); watchT = 0; clearResult("Checking in the background while the phone stays in the pocket…");
+    const btn = $("playBtn"); if (btn) btn.disabled = true;
+    if (reduce) { watchT = S.current.duration; drawScenario(S.current, watchT); finishWatch(); }
+  }
+  function finishWatch() { running = false; watchDone = true; finishTrip(S.current); }
+
+  // ---- Your turn mode ---------------------------------------------------------------------
+  const CYCLE = 15, PED_GREEN_AT = 7;
+  const turn = { phase: "idle", t: 0, cycle0: 2, x: 220, y: 96, waitStart: 0, startSig: null, startLeft: 0, braked: false, path: null, pt: 0 };
+  function cyc() { return ((turn.t + turn.cycle0) % CYCLE + CYCLE) % CYCLE; }
+  function pedState() { return cyc() >= PED_GREEN_AT ? "green" : "red"; }
+  function vehState() { const c = cyc(); if (c >= PED_GREEN_AT) return "red"; if (c >= PED_GREEN_AT - 1.6) return "amber"; return "green"; }
+  function pedLeft() { const c = cyc(); return Math.ceil(c >= PED_GREEN_AT ? CYCLE - c : PED_GREEN_AT - c); }
+  function resetTurn() {
+    resetStage(); neutral(); ptr.actor = "walker";
+    turn.phase = "idle"; turn.braked = false;
+    const start = route === "shortcut" ? [540, 96] : route === "bridge" ? [433, 96] : [220, 96];
+    turn.x = start[0]; turn.y = start[1]; place("walker", turn.x, turn.y);
+    $("captionText").textContent = route === "zebra" ? "Press Start walking. You'll stop at the kerb by the zebra." : route === "shortcut" ? "Press Start walking. You'll cut across mid-road." : "Press Start walking. You'll take the overbridge.";
+    renderControls();
+  }
+  function startTurn() {
+    if (turn.phase !== "idle" && turn.phase !== "done") return;
+    if (turn.phase === "done") resetTurn();
+    clearResult("Walking… nothing to look at on the phone.");
+    neutral(); turn.phase = "approach"; turn.braked = false;
+    if (route === "bridge") { turn.path = [[0, 433, 96], [1.2, 433, 126], [5.6, 433, 294], [7, 433, 330]]; turn.pt = 0; }
+    $("goBtn").disabled = true;
+  }
+  function crossNow() {
+    if (turn.phase !== "wait") return;
+    turn.phase = "cross"; turn.startSig = pedState(); turn.startLeft = pedLeft();
+    turn.waited = turn.t - turn.waitStart;
+    $("crossBtn").disabled = true;
+    $("captionText").textContent = route === "shortcut" ? "Crossing mid-road between moving traffic" : turn.startSig === "green" ? "Green: crossing on the zebra" : "Crossing on red!";
+    if (route === "shortcut") moment("bad", "Crossing mid-road");
+    else if (turn.startSig === "green") moment("good", "Waited for the green");
+    else moment("bad", "Crossing on red");
+  }
+  function turnStep(dt) {
+    turn.t += dt;
+    if (turn.phase === "approach" && route !== "bridge") {
+      turn.y = Math.min(KERB_N, turn.y + 46 * dt);
+      if (turn.y >= KERB_N) { turn.phase = "wait"; turn.waitStart = turn.t; $("crossBtn").disabled = false; $("captionText").textContent = route === "shortcut" ? "At the kerb, mid-block. Press Cross now when you're ready." : "At the kerb. Watch the pedestrian signal, then press Cross now."; }
+    } else if (turn.phase === "approach") {
+      if (turn.pt < 1.2 && turn.pt + dt >= 1.2) moment("good", "Took the overbridge");
+      turn.pt += dt; const [x, y] = at(turn.path, turn.pt); turn.x = x; turn.y = y;
+      $("climb").setAttribute("visibility", turn.pt > 1.2 && turn.pt < 5.6 ? "visible" : "hidden");
+      $("captionText").textContent = turn.pt < 1.2 ? "Walking to the overbridge" : turn.pt < 5.6 ? "Crossing above the traffic" : "Down the other side";
+      if (turn.pt >= 7) endTurn();
+    } else if (turn.phase === "wait") {
+      if (route === "zebra") $("captionText").textContent = `At the kerb · signal ${pedState() === "green" ? "GREEN" : "red"} (${pedLeft()} s)`;
+    } else if (turn.phase === "cross") {
+      turn.y += 48 * dt; if (turn.y >= KERB_S) { turn.phase = "exit"; $("captionText").textContent = "Across"; }
+    } else if (turn.phase === "exit") {
+      turn.y += 48 * dt; if (turn.y >= 312) endTurn();
+    }
+    place("walker", turn.x, turn.y);
+    if (turn.phase !== "idle" && turn.phase !== "wait" && turn.phase !== "done") trail(turn.x, turn.y);
+    $("clock").textContent = clockAt(turn.t);
+  }
+  function endTurn() {
+    turn.phase = "done";
+    S.turns++; $("tTurns").textContent = S.turns;
+    let sc;
+    if (route === "bridge") sc = { ...SCENARIOS.find(s => s.id === "fob"), id: "turn-bridge" };
+    else if (route === "shortcut") {
+      sc = { ...SCENARIOS.find(s => s.id === "jaywalk"), id: "turn-shortcut", notes: [...SCENARIOS.find(s => s.id === "jaywalk").notes] };
+      if (turn.braked) sc.warn = "A driver had to brake hard for you. Mid-road crossings are where most pedestrians get hurt.";
+    } else {
+      const green = turn.startSig === "green", waited = Math.max(0, turn.waited);
+      sc = { id: "turn-zebra", name: "Your crossing", mode: "walk", conf: 1, confName: "Verified",
+        layers: { map: ["ok", "Path ran through the mapped zebra"], signal: [green ? "ok" : "no", green ? `Signal log: pedestrian green, ${turn.startLeft} s left when you started` : `Signal log: red, ${turn.startLeft} s before the green`], finger: ["ok", `Waited ${waited.toFixed(1)} s at the kerb, then a straight crossing`], beacon: ["ok", "Pole beacon heard at both kerbs"], match: ["na", "Not needed at a working signal"] },
+        rules: [["Crossed at the zebra", true], ["Crossed on the pedestrian green", green]], notes: [] };
+      if (green) {
+        S.turnsGreen++; sc.badge = "patient";
+        sc.notes.push(`You waited ${waited.toFixed(1)} s and started with ${turn.startLeft} s of green left.`);
+        if (turn.startLeft <= 3) sc.notes.push("Only the start of a crossing is judged, so this counts. Starting earlier in the green gives you more time.");
+        if (waited > S.bestWait) S.bestWait = waited;
+      } else {
+        sc.notes.push(`You started ${turn.startLeft} s before the green came on.`, "No points are taken away. The clean-trip bonus and streak pause.");
+        sc.lesson = `Waiting ${turn.startLeft} more second${turn.startLeft === 1 ? "" : "s"} would have made it a perfect 10.`;
+      }
+      if (turn.braked) sc.warn = "A driver had to brake hard for you.";
+    }
+    $("tGreen").textContent = S.turnsGreen; $("tBest").textContent = Math.round(S.bestWait) + " s";
+    finishTrip(sc);
+    const gb = $("goBtn"); if (gb) { gb.disabled = false; gb.innerHTML = ICON.replay + "Walk again"; }
+  }
+
+  // ---- One loop drives everything -------------------------------------------------------------
+  let lastNow = performance.now();
+  function loop(now) {
+    const rdt = Math.max(0, Math.min(0.1, (now - lastNow) / 1000)); lastNow = now;
+    let s, count, live, done;
+    if (S.mode === "watch") {
+      const sc = S.current;
+      if (running) {
+        const prevT = watchT;
+        watchT = Math.min(sc.duration, watchT + rdt * S.speed); drawScenario(sc, watchT);
+        (MOMENTS[sc.id] || []).forEach(([t, kind, text]) => { if (prevT < t && watchT >= t) moment(kind, text); });
+        if (watchT >= sc.duration) finishWatch();
+      }
+      s = watchSig(sc, watchT); count = nextChange(sc, watchT) ?? (s === "red" || s === "green" ? 12 : null);
+      live = running; done = watchDone;
+    } else {
+      turnStep(rdt);
+      const ps = pedState(), vs = vehState();
+      s = ps === "green" ? "green" : vs === "amber" ? "amberV" : "red"; count = pedLeft();
+      live = turn.phase !== "idle" && turn.phase !== "done"; done = turn.phase === "done";
+    }
+    setSignal(s, count);
+    const dt = rdt * (S.mode === "watch" && running ? S.speed : 1);
+    if (!reduce) {
+      const peds = [];
+      if (pos.walker.on && !isElevated(pos.walker)) peds.push({ x: pos.walker.x, y: pos.walker.y, user: S.mode === "turn" });
+      if (pos.walker2.on) peds.push({ x: pos.walker2.x, y: pos.walker2.y });
+      const scripted = [];
+      if (S.mode === "watch") ["car", "rider"].forEach(a => { if (pos[a].on) scripted.push({ x: pos[a].x }); });
+      updateTraffic(dt, controlFor(s), peds, scripted, () => { if (!turn.braked) { turn.braked = true; moment("bad", "A driver had to brake hard"); } });
+      renderTraffic();
+      updateCrowd(dt, now);
+    }
+    updatePointer(rdt, now, live, done);
+    requestAnimationFrame(loop);
+  }
+
+  // ---- Results --------------------------------------------------------------------------
+  const LAYER_NAMES = { map: "Junction map", signal: "Police signal log", finger: "Crossing fingerprint", beacon: "Bluetooth beacon on the pole", match: "Walker–driver match" };
+  const SYM = { ok: "✓", no: "✕", na: "–", warn: "!" };
+  let resultToken = 0;
+  function clearResult(msg) { resultToken++; $("resultBody").innerHTML = `<div class="empty"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="var(--track)"/><circle cx="20" cy="20" r="6" fill="var(--primary)"/></svg><span>${msg}</span></div>`; showTab("result"); }
+  function finishTrip(sc) {
+    const pb = $("playBtn"); if (pb) pb.disabled = false;
+    if (sc.hotspot) { $("hotspot").setAttribute("visibility", "visible"); $("hotspotLabel").setAttribute("visibility", "visible"); }
+    const p = points(sc), earned = p.total + p.bonus, token = ++resultToken;
+    const scored = sc.scored !== false;
+    let kind, title;
+    if (!scored) { kind = "o-none"; title = "Not scored here"; }
+    else if (p.clean && sc.conf >= 1) { kind = "o-perfect"; title = sc.rider ? "Perfect junction!" : "Perfect crossing!"; }
+    else if (p.clean) { kind = "o-strong"; title = "Clean trip"; }
+    else { kind = "o-missed"; title = sc.rules.every(r => r[1] === false) ? "Rules missed" : "One rule missed"; }
+    const label = kind === "o-perfect" ? "Perfect" : kind === "o-strong" ? "Clean" : kind === "o-none" ? "Not scored" : "Rule missed";
+    const confIdx = sc.conf >= 1 ? 3 : sc.conf >= 0.75 ? 2 : sc.conf >= 0.5 ? 1 : 0;
+    const rules = sc.rules.map(([n, ok]) => { const c = ok === true ? "d-ok" : ok === false ? "d-no" : "d-na"; return `<li><span class="dot ${c}">${ok === true ? SYM.ok : ok === false ? SYM.no : SYM.na}</span><span>${n}</span><span class="pts">${ok === true ? "+5" : ok === false ? "0" : "–"}</span></li>`; }).join("");
+    const layers = Object.keys(LAYER_NAMES).map(k => { const [s, txt] = sc.layers[k]; const c = { ok: "d-ok", no: "d-no", na: "d-na", warn: "d-warn" }[s]; return `<li><span class="dot ${c}">${SYM[s]}</span><span>${LAYER_NAMES[k]}<small>${txt}</small></span><span></span></li>`; }).join("");
+    const notes = (sc.warn ? `<li class="warn">${sc.warn}</li>` : "") + (sc.notes || []).map(n => `<li>${n}</li>`).join("");
+    $("resultBody").innerHTML = `
+      <span class="outcome ${kind}">${label}</span>
+      <div class="rhead"><p class="rtitle">${title}</p><div class="score"><b id="scoreNum">0</b><span class="pend">points · count in 24 h</span></div></div>
+      <ul class="list" id="rulesList">${rules}</ul>
+      <div class="calc">${p.line}</div>
+      ${sc.lesson ? `<div class="lesson"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFC738" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><div><b>Lesson</b><span>${sc.lesson}</span></div></div>` : ""}
+      <p class="label">How Jam checked</p><ul class="list layers" id="layersList">${layers}</ul>
+      <div class="meter"><p class="label" style="margin:0">How sure: ${scored ? sc.confName : "not scored"}</p><div class="bars" id="bars"><i></i><i></i><i></i></div><div class="scale"><span>Phone only ×0.5</span><span>Strong ×0.75</span><span>Verified ×1</span></div></div>
+      <ul class="notes">${notes}</ul>`;
+    showTab("result");
+    const lis = [...document.querySelectorAll("#rulesList li"), ...document.querySelectorAll("#layersList li")];
+    const step = reduce ? 0 : 160;
+    lis.forEach((li, i) => setTimeout(() => { if (token === resultToken) li.classList.add("in"); }, step * i));
+    const after = step * lis.length;
+    setTimeout(() => { if (token !== resultToken) return; document.querySelectorAll("#bars i").forEach((b, i) => { if (i < confIdx) b.classList.add("on"); }); }, after);
+    setTimeout(() => {
+      if (token !== resultToken) return;
+      countUp($("scoreNum"), earned);
+      const good = kind === "o-perfect" || kind === "o-strong";
+      moment(good ? "good" : "bad", good ? `+${earned} points · ${title.replace("!", "")}` : kind === "o-none" ? "Not a safe crossing · not scored" : `${title} · +${earned} points`);
+      const you = pos[ptr.actor];
+      if (earned > 0) floater(Math.min(600, Math.max(40, you.on ? you.x : 320)), (you.on ? you.y : 220) - 50, "+" + earned, kind === "o-perfect" ? "#3ED175" : "#16A3FB");
+      applyToSession(sc, p, earned);
+      if (kind === "o-perfect") confetti();
+    }, after + 100);
+  }
+  function countUp(el, n) { if (reduce || n === 0) { el.textContent = n; return; } const t0 = performance.now(); (function f(now) { const k = Math.min(1, (now - t0) / 900); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0); }
+  function bump(id) { const el = $(id); el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+  function applyToSession(sc, p, earned) {
+    S.points += earned; $("hPoints").textContent = fmt(S.points); if (earned) bump("stPoints");
+    if (sc.scored !== false) {
+      const ok = sc.rules.filter(r => r[1] === true).length; S.followed += ok; S.scored += sc.rules.length;
+      if (p.clean) S.streak++; else if (sc.conf >= 1) S.streak = 0;
+      $("hStreak").textContent = S.streak; bump("stStreak");
+      $("hRate").textContent = Math.round(100 * S.followed / S.scored) + "%";
+    }
+    const base = SCENARIOS.find(s => s.id === sc.id);
+    if (base) { const prev = S.explored.get(sc.id); S.explored.set(sc.id, sc.badge ? "badge" : sc.lesson ? "lesson" : prev || "played"); renderScenarios(); }
+    if (sc.badge && !S.badges.has(sc.badge)) { S.badges.add(sc.badge); renderBadges(sc.badge); showToast(sc.badge); bump("stBadges"); }
+  }
+  let toastTimer;
+  function showToast(id) { const b = BADGES[id]; $("toastMedal").innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#212427" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${b.icon}</svg>`; $("toastTitle").textContent = "Badge earned: " + b.name; $("toastText").textContent = b.text; const t = $("toast"); t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3200); }
+
+  // ---- Confetti ---------------------------------------------------------------------------
+  function confetti() {
+    if (reduce) return;
+    const cv = $("confetti"), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = r.width * dpr; cv.height = r.height * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
+    const cols = ["#16A3FB", "#3ED175", "#FFC738", "#F4F9FC", "#D95338"];
+    const ps = Array.from({ length: 140 }, () => ({ x: r.width / 2 + (Math.random() - .5) * 120, y: r.height * .45, vx: (Math.random() - .5) * 9, vy: -Math.random() * 9 - 3, s: 4 + Math.random() * 5, a: Math.random() * 6, va: (Math.random() - .5) * .3, c: cols[Math.floor(Math.random() * cols.length)] }));
+    const t0 = performance.now();
+    (function f(now) { const k = (now - t0) / 1800; g.clearRect(0, 0, r.width, r.height); for (const p of ps) { p.vy += .28; p.x += p.vx; p.y += p.vy; p.a += p.va; g.save(); g.globalAlpha = Math.max(0, 1 - k); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.c; g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); g.restore(); } if (k < 1) requestAnimationFrame(f); else g.clearRect(0, 0, r.width, r.height); })(t0);
+  }
+
+  // ---- Start: fill the streets before the first frame ---------------------------------------------
+  renderRoutes(); renderBadges(); renderControls(); selectScenario(SCENARIOS[0]);
+  for (let i = 0; i < 300; i++) { updateTraffic(0.05, controlFor(i < 220 ? "red" : "green"), [], [], () => {}); updateCrowd(0.05, i * 50); }
+  renderTraffic();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
